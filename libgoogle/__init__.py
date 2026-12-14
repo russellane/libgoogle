@@ -7,6 +7,7 @@ and access tokens under the `XDG` schema.
 
 import httplib2
 import xdg
+from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow  # type: ignore[import-untyped]
@@ -64,8 +65,13 @@ def connect(scope: str, version: str) -> Resource:
     # Refresh access-token, or (re-)authorize user, as necessary.
     if not creds or not creds.valid:  # pragma: no cover
         if creds and creds.expired and creds.refresh_token:
-            creds.refresh(Request())
-        else:
+            try:
+                creds.refresh(Request())
+            except RefreshError as err:
+                # Refresh token expired or revoked; sign in again below.
+                logger.warning(f"Can't refresh {str(token_file)!r}: {err.args[0]}")
+                creds = None
+        if not creds or not creds.valid:
             logger.debug(f"Signing in with {str(credentials_file)!r}")
             flow = InstalledAppFlow.from_client_secrets_file(credentials_file, scopes)
             creds = flow.run_local_server(port=0)
